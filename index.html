@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Todo List — Light/Dark Mode</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --text: #111213;
+      --muted: #61646b;
+      --card: #ffffff;
+      --accent: #3b82f6;
+      --border: #e5e7eb;
+      --shadow: 0 10px 25px rgba(0,0,0,.08);
+      --danger: #ef4444;
+    }
+    html[data-theme="dark"] {
+      --bg: #0b0d12;
+      --text: #eef2ff;
+      --muted: #a3a8b8;
+      --card: #121522;
+      --accent: #60a5fa;
+      --border: #1f2435;
+      --shadow: 0 8px 20px rgba(0,0,0,.35);
+      --danger: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: var(--bg); color: var(--text); min-height: 100vh; display: grid; place-items: center;
+    }
+
+    .app {
+      width: min(680px, 92vw);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 22px; padding-bottom: 18px;
+    }
+
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    h1 { font-size: 22px; margin: 0; letter-spacing: .3px; }
+
+    .toggle {
+      border: 1px solid var(--border);
+      background: transparent; color: var(--text);
+      padding: 8px 12px; border-radius: 12px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 8px; font-weight: 600;
+    }
+
+    form { display: flex; gap: 10px; margin: 12px 0 18px; }
+    input[type="text"] {
+      flex: 1; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: transparent; color: var(--text); outline: none; font-size: 16px;
+    }
+    input::placeholder { color: var(--muted); }
+    .btn {
+      padding: 12px 16px; border-radius: 12px; border: 1px solid var(--accent);
+      background: var(--accent); color: #fff; font-weight: 700; cursor: pointer;
+    }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+
+    ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+    li.item {
+      display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px;
+      padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: transparent;
+    }
+
+    .text { overflow-wrap: anywhere; }
+
+    .delete {
+      border: 1px solid var(--border); background: transparent; color: var(--danger);
+      padding: 8px 10px; border-radius: 10px; cursor: pointer; font-weight: 700;
+    }
+
+    .empty {
+      color: var(--muted); text-align: center; padding: 18px; border: 1px dashed var(--border);
+      border-radius: 14px;
+    }
+
+    .footer { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 14px; }
+    .count { font-weight: 700; color: var(--text); }
+  </style>
+</head>
+<body>
+  <main class="app" role="application" aria-label="Todo app">
+    <div class="topbar">
+      <h1>📝 Todo List</h1>
+      <button id="themeToggle" class="toggle" aria-pressed="false" title="Toggle light/dark mode">🌙 Dark mode</button>
+    </div>
+
+    <form id="todoForm" autocomplete="off" aria-label="Add a new task">
+      <label for="taskInput" class="sr-only" style="position:absolute;left:-10000px;">Task</label>
+      <input id="taskInput" type="text" placeholder="What do you need to do?" maxlength="120" />
+      <button class="btn" id="addBtn" type="submit">Add</button>
+    </form>
+
+    <section>
+      <ul id="todoList" aria-live="polite" aria-relevant="additions removals"></ul>
+      <div id="emptyState" class="empty">No tasks yet. Add your first task! ✨</div>
+    </section>
+
+    <div class="footer">
+      <span><span class="count" id="count">0</span> tasks</span>
+      <span>Tip: Press Enter to add</span>
+    </div>
+  </main>
+
+  <script>
+    const html = document.documentElement;
+    const themeToggle = document.getElementById('themeToggle');
+    const form = document.getElementById('todoForm');
+    const input = document.getElementById('taskInput');
+    const list = document.getElementById('todoList');
+    const empty = document.getElementById('emptyState');
+    const countEl = document.getElementById('count');
+
+    // --- Theme ---
+    const storedTheme = localStorage.getItem('theme');
+    if (storedTheme === 'dark') setTheme('dark');
+    else setTheme('light');
+
+    themeToggle.addEventListener('click', () => {
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      setTheme(next);
+    });
+
+    function setTheme(mode) {
+      html.setAttribute('data-theme', mode);
+      const dark = mode === 'dark';
+      themeToggle.setAttribute('aria-pressed', String(dark));
+      themeToggle.textContent = dark ? '☀️ Light mode' : '🌙 Dark mode';
+      localStorage.setItem('theme', mode);
+    }
+
+    // --- Tasks state ---
+    let tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
+    render();
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return; // ignore empty
+      tasks.push({ id: crypto.randomUUID(), text });
+      input.value = '';
+      persist();
+      render();
+      input.focus();
+    });
+
+    list.addEventListener('click', (e) => {
+      const btn = e.target.closest('button.delete');
+      if (!btn) return;
+      const id = btn.getAttribute('data-id');
+      tasks = tasks.filter(t => t.id !== id);
+      persist();
+      render();
+    });
+
+    function render() {
+      list.innerHTML = '';
+      if (tasks.length === 0) {
+        empty.style.display = 'block';
+      } else {
+        empty.style.display = 'none';
+        for (const t of tasks) {
+          const li = document.createElement('li');
+          li.className = 'item';
+          li.innerHTML = `
+            <span class="text">${escapeHtml(t.text)}</span>
+            <button class="delete" data-id="${t.id}" aria-label="Delete task">🗑 Delete</button>
+          `;
+          list.appendChild(li);
+        }
+      }
+      countEl.textContent = String(tasks.length);
+    }
+
+    function persist() {
+      localStorage.setItem('tasks', JSON.stringify(tasks));
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+  </script>
+</body>
+</html>
